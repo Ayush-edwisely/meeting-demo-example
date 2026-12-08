@@ -49,7 +49,7 @@ class TodoRepository:
     @staticmethod
     def delete_completed() -> int:
         """Delete all completed todos, return how many were removed"""
-        return Todo.delete().where(Todo.completed == True).execute()
+        return Todo.delete().execute()
 
     @staticmethod
     def delete_by_id(todo_id: int) -> bool:
