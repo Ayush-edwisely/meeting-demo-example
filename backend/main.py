@@ -81,6 +81,12 @@ def toggle_todo_completion(todo_id: int):
     """Toggle a todo's completion status"""
     return todo_controller.toggle_todo_completion(todo_id)
 
+# Declared before /api/todos/{todo_id} so "completed" is not parsed as a todo id
+@app.delete("/api/todos/completed")
+def clear_completed_todos():
+    """Delete all completed todos"""
+    return todo_controller.clear_completed()
+
 @app.delete("/api/todos/{todo_id}")
 def delete_todo(todo_id: int):
     """Delete a todo"""

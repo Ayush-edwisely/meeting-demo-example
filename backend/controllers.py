@@ -48,6 +48,10 @@ class TodoController:
         except TodoNotFoundException as e:
             raise HTTPException(status_code=404, detail=str(e))
 
+    def clear_completed(self) -> dict:
+        """Delete every completed todo"""
+        return self.service.clear_completed()
+
     def delete_todo(self, todo_id: int) -> dict:
         """Delete a todo"""
         try:

@@ -190,6 +190,17 @@ def test_delete_todo(client, setup_todos):
     assert response.status_code == 404
 
 
+def test_clear_completed(client, setup_todos):
+    """Only completed todos are removed"""
+    response = client.delete("/api/todos/completed")
+    assert response.status_code == 200
+    assert response.json() == {"deleted": 1}
+    assert [t.title for t in Todo.select()] == ["Buy groceries"]
+
+    # Nothing left to clear
+    assert client.delete("/api/todos/completed").json() == {"deleted": 0}
+
+
 def test_todo_not_found(client):
     """Test operations on non-existent todo"""
     response = client.get("/api/todos/999")
