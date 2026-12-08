@@ -1,8 +1,8 @@
 """Build the CI report: report.md (PR comment + job summary) and slack.json (Slack webhook).
 
 Usage: python3 ci_report.py <reports-dir>
-Reads JUnit XML from <reports-dir>/report-<suite>/ (uploaded by each job) and the job
-results from env NEEDS (toJSON(needs)). Stdlib only.
+Reads JUnit XML from <reports-dir>/report-<suite>/ (uploaded by each job), Trivy JSON from
+<reports-dir>/report-security/trivy.json, and the job results from env NEEDS (toJSON(needs)). Stdlib only.
 Self-check: python3 ci_report.py --selftest
 """
 import json
@@ -14,6 +14,7 @@ from pathlib import Path
 SUITES = [
     ("backend", "Backend · pytest (unit + API)"),
     ("frontend", "Frontend · build + Storybook"),
+    ("security", "Security · Trivy"),
     ("e2e", "E2E · Playwright"),
 ]
 ICON = {"success": "✅", "failure": "❌", "cancelled": "🚫", "skipped": "⏭️"}
@@ -39,6 +40,26 @@ def parse_junit(path):
     return total, failed, skipped, seconds, failures
 
 
+def parse_trivy(path):
+    """Trivy JSON -> [{severity, id, where, title}], most severe first. Never includes secret values."""
+    rank = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+    found = []
+    for result in json.loads(Path(path).read_text()).get("Results") or []:
+        target = result.get("Target", "")
+        for v in result.get("Vulnerabilities") or []:
+            fix = f" → {v['FixedVersion']}" if v.get("FixedVersion") else ""
+            found.append({"severity": v.get("Severity", "UNKNOWN"), "id": v.get("VulnerabilityID", ""),
+                          "where": f"{target} · {v.get('PkgName', '')} {v.get('InstalledVersion', '')}{fix}",
+                          "title": v.get("Title", "")})
+        for v in result.get("Secrets") or []:
+            found.append({"severity": v.get("Severity", "UNKNOWN"), "id": v.get("RuleID", "secret"),
+                          "where": f"{target}:{v.get('StartLine', '')}", "title": v.get("Title", "Secret")})
+        for v in result.get("Misconfigurations") or []:
+            found.append({"severity": v.get("Severity", "UNKNOWN"), "id": v.get("ID", ""),
+                          "where": target, "title": v.get("Title", "")})
+    return sorted(found, key=lambda f: rank.index(f["severity"]) if f["severity"] in rank else len(rank))
+
+
 def collect(reports_dir):
     """Per artifact (report-backend, report-e2e-webkit, ...): parsed JUnit totals."""
     rows = {}
@@ -56,7 +77,7 @@ def overall(results):
     return "success"
 
 
-def build(needs, junit, env, coverage_md=""):
+def build(needs, junit, env, coverage_md="", security=None):
     results = {key: needs.get(key, {}).get("result", "skipped") for key, _ in SUITES}
     status = overall(results)
     sha = env.get("SHA", "")[:7]
@@ -77,6 +98,10 @@ def build(needs, junit, env, coverage_md=""):
     all_failures = []
     for key, label in SUITES:
         parts = [k for k in junit if k == key or k.startswith(key + "-")]
+        if key == "security" and security is not None:
+            result = "failure" if security else results[key]
+            lines.append(f"| {label} | {ICON[result]} {result} | | {len(security)} findings | | |")
+            continue
         if not parts:
             lines.append(f"| {label} | {ICON[results[key]]} {results[key]} | | | | |")
             continue
@@ -92,6 +117,11 @@ def build(needs, junit, env, coverage_md=""):
         lines += [f"- **{suite}** › `{test}`: {msg}" for suite, test, msg in all_failures[:15]]
         if len(all_failures) > 15:
             lines.append(f"- … and {len(all_failures) - 15} more, see the run.")
+    if security:
+        lines += ["", "### 🔒 Security findings (Trivy)", "", "| Severity | ID | Where | Issue |", "|---|---|---|---|"]
+        lines += [f"| {f['severity']} | {f['id']} | `{f['where']}` | {f['title'][:100]} |" for f in security[:15]]
+        if len(security) > 15:
+            lines.append(f"| | | | … and {len(security) - 15} more, see the run |")
     if coverage_md:
         lines += ["", "<details><summary>Backend coverage</summary>", "", coverage_md.strip(), "", "</details>"]
     lines += ["", "<sub>Comment `ALL` on this PR to run the suites again.</sub>"]
@@ -108,7 +138,11 @@ def build(needs, junit, env, coverage_md=""):
         {"type": "section", "text": {"type": "mrkdwn", "text": f"{pr_link}\nTriggered by {esc(trigger.replace('`', ''))} · `{sha}`"}},
         {"type": "section", "text": {"type": "mrkdwn", "text": suite_lines}},
     ]
-    if failed_lines:
+    if security:
+        critical = sum(f["severity"] == "CRITICAL" for f in security)
+        failed_lines += f"\n• 🔒 Security: {len(security)} findings ({critical} critical)"
+    if failed_lines.strip():
+        failed_lines = failed_lines.strip()
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*Failed tests*\n{failed_lines}"}})
     blocks.append({"type": "actions", "elements": [
         {"type": "button", "text": {"type": "plain_text", "text": "View run"}, "url": run_url},
@@ -136,6 +170,25 @@ def selftest():
     assert "❌ CI failed" in md and "`b`: boom" in md and "(webkit)" in md, md
     assert "PR #7: a&lt;b" in json.dumps(slack), slack
     assert overall({"backend": "success", "frontend": "skipped", "e2e": "skipped"}) == "success"
+
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "trivy.json").write_text(json.dumps({"Results": [
+            {"Target": "frontend/package-lock.json", "Vulnerabilities": [
+                {"VulnerabilityID": "CVE-1", "Severity": "HIGH", "PkgName": "tar", "InstalledVersion": "7.4.3",
+                 "FixedVersion": "7.5.19", "Title": "path traversal"},
+                {"VulnerabilityID": "CVE-2", "Severity": "CRITICAL", "PkgName": "nanoid", "InstalledVersion": "3.3.11"}]},
+            {"Target": "backend/config.py", "Secrets": [
+                {"RuleID": "slack-web-hook", "Severity": "CRITICAL", "StartLine": 6, "Title": "Slack Webhook", "Match": "****"}]},
+        ]}))
+        security = parse_trivy(Path(d, "trivy.json"))
+    assert [f["id"] for f in security] == ["CVE-2", "slack-web-hook", "CVE-1"], security
+    needs = {k: {"result": "success"} for k in ("backend", "frontend", "e2e")} | {"security": {"result": "failure"}}
+    md, slack = build(needs, {}, {}, security=security)
+    assert "❌ CI failed" in md and "| Security · Trivy | ❌ failure | | 3 findings |" in md, md
+    assert "`frontend/package-lock.json · tar 7.4.3 → 7.5.19`" in md and "****" not in md, md
+    assert "3 findings (2 critical)" in json.dumps(slack, ensure_ascii=False), slack
+    clean, _ = build({k: {"result": "success"} for k, _ in SUITES}, {}, {}, security=[])
+    assert "✅ CI passed" in clean and "| Security · Trivy | ✅ success | | 0 findings |" in clean, clean
     print("selftest ok")
 
 
@@ -145,11 +198,13 @@ if __name__ == "__main__":
         sys.exit()
     reports = sys.argv[1] if len(sys.argv) > 1 else "reports"
     coverage = Path(reports, "report-backend", "coverage.md")
+    trivy = Path(reports, "report-security", "trivy.json")
     md, slack = build(
         json.loads(os.environ.get("NEEDS", "{}")),
         collect(reports),
         os.environ,
         coverage.read_text() if coverage.exists() else "",
+        parse_trivy(trivy) if trivy.exists() else None,
     )
     Path("report.md").write_text(md)
     Path("slack.json").write_text(json.dumps(slack, ensure_ascii=False))

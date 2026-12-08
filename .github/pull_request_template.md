@@ -61,5 +61,5 @@ Closes #
 
 CI does not run on push. Comment `ALL` on this PR to run it. The bot reacts with 🚀, then posts a report here and in Slack.
 
-`ALL` runs pytest (unit + API, coverage gate), the Vite build, Storybook tests (interactions, a11y, viewports), then E2E on Chromium, Firefox and WebKit.
+`ALL` runs pytest (unit + API, coverage gate), the Vite build, Storybook tests (interactions, a11y, viewports), a Trivy security scan (dependencies, secrets, misconfig), then E2E on Chromium, Firefox and WebKit.
 An AI reviewer also comments on the diff. It is advisory: fix what is real, reply to what is not, and a human still approves.

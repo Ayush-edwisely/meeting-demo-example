@@ -17,6 +17,7 @@ cd ~/Desktop/Work/meeting-demo-example
 
 # 3. AI review: keep Ollama running (Ollama app, or `ollama serve`) with the model pulled
 ollama pull qwen2.5-coder:7b
+brew install trivy   # security scan used by CI
 
 # 4. Load demo content (8 realistic todos)
 (cd backend && uv run python seed.py)
@@ -50,6 +51,7 @@ Close anything on ports 8000, 5173, 6006, 8001 and 5175.
 | 12–13 | Playwright on 3 engines | `cd e2e && uv run --with-requirements requirements.txt python -m pytest --browser chromium --browser firefox --browser webkit` (add `--headed --slowmo 300` so people can watch) |
 | 17–18 | The pipeline as code | Open `.github/workflows/ci.yml` |
 | 17, 25 | A pull request going red, then green | Follow "Break it live" below |
+| 15 | Security scan | `trivy fs . --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed` (prefix `DOCKER_CONFIG=/tmp/empty` if Docker Desktop is not installed). The PR comment lists findings under "Security findings" |
 | 23 | AI code review | After `ALL`, the bot posts a review: a summary plus inline comments with severity and a suggested fix. Advisory only. Rules: `.github/ai-review-prompt.md` |
 | 25 | Run CI on demand | Comment `ALL` on the PR. The bot reacts with 🚀 and the run starts |
 | 25–26 | Report on the PR and in Slack | The bot's PR comment (results table, failed tests, coverage) and the Slack message with *View run* / *Open PR* buttons |
@@ -72,6 +74,8 @@ Make a branch, introduce one of these bugs, push, open a PR, then comment `ALL` 
    Result: a 🛑 CRITICAL inline comment that never repeats the value, and "AI review" goes red.
 5. **Skipping a layer** (caught by the AI review). Add a route in `backend/main.py` that queries `Todo.select()` directly
    instead of going through the controller and service. Result: a 🔴 HIGH "Direct database query in route handler" comment.
+6. **Vulnerable dependency** (caught by Trivy). `cd frontend && npm install --save-dev nanoid@3.3.11`.
+   Result: "Security · Trivy" fails, `ci/all-passed` goes red, and the PR comment lists the nanoid CVEs with the fixed version.
 
 Show the red check on the PR, the failing test in the "Backend tests" or "Storybook tests" report, and the job summary.
 Revert the change, push again, and comment `ALL`. The PR turns green.
@@ -83,6 +87,7 @@ plan      (starts on an `ALL` PR comment; nothing runs on push or merge)
 backend   (pytest unit + API, 90% coverage gate, coverage table in job summary)
 frontend  (vite build, Storybook tests: interactions + axe a11y + 360/768/1280/1920 viewports, Storybook preview artifact)
    └─> e2e matrix: chromium | firefox | webkit   (retry once; trace, screenshot and video uploaded on failure)
+security  (Trivy: vulnerable dependencies, secrets, Dockerfile misconfig; HIGH/CRITICAL with a fix fails; accepted ones in .trivyignore)
 ai-review (advisory: local Ollama model reviews the diff, posts inline PR comments; not part of ci/all-passed)
 report    (PR comment + job summary + Slack message, even when a suite fails)
 ```

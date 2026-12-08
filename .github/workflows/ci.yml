@@ -1,7 +1,7 @@
 name: CI
 
 # Runs only when someone comments ALL on a PR (or by hand from the Actions tab), never on push or merge,
-# to keep the runner free. ALL runs everything: backend, frontend + Storybook, then E2E,
+# to keep the runner free. ALL runs everything: backend, frontend + Storybook, a Trivy security scan, then E2E,
 # plus an advisory AI code review that comments on the PR but never blocks the merge.
 # Every run ends with a report posted on the PR and sent to Slack.
 on:
@@ -213,6 +213,33 @@ jobs:
           name: e2e-${{ matrix.browser }}-evidence
           path: e2e/test-results
 
+  security:
+    name: Security · Trivy (dependencies, secrets, misconfig)
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      # Trivy is installed on the runner (brew install trivy). Fails on HIGH/CRITICAL findings that have a fix.
+      # Accepted findings live in .trivyignore, each with a reason.
+      - name: Trivy scan
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/trivy-docker # anonymous DB download; ignore the machine's Docker login helper
+        run: |
+          trivy fs . --quiet --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed \
+            --exit-code 1 --format json --output trivy.json || status=$?
+          trivy convert --format table trivy.json
+          exit ${status:-0}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-security
+          path: trivy.json
+
   ai-review:
     name: AI review (advisory)
     needs: plan
@@ -237,7 +264,7 @@ jobs:
 
   report:
     name: Report · PR comment + Slack
-    needs: [plan, backend, frontend, e2e]
+    needs: [plan, backend, frontend, security, e2e]
     if: ${{ always() && needs.plan.outputs.run == 'true' }}
     runs-on: self-hosted
     steps:
@@ -247,7 +274,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.plan.outputs.sha }}
-          RESULTS: backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} e2e=${{ needs.e2e.result }}
+          RESULTS: >-
+            backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }}
+            security=${{ needs.security.result }} e2e=${{ needs.e2e.result }}
         run: |
           state=success description="All suites passed"
           for r in $RESULTS; do
