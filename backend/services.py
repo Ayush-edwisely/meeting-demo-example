@@ -54,6 +54,11 @@ class TodoService:
         updated_todo = self.repository.save(todo)
         return TodoResponse.model_validate(updated_todo, from_attributes=True)
 
+    def clear_completed(self) -> dict:
+        """Delete every completed todo"""
+        deleted = self.repository.delete_completed()
+        return {"deleted": deleted}
+
     def delete_todo(self, todo_id: int) -> dict:
         """Delete a todo and return success message"""
         self.repository.delete_by_id(todo_id)
