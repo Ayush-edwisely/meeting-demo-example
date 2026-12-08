@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from typing import List
 
-from schemas import TodoResponse, TodoCreate, TodoUpdate
+from schemas import TodoResponse, TodoCreate, TodoUpdate, TodoStats
 from services import TodoService
 from repositories import TodoNotFoundException
 
@@ -15,6 +15,10 @@ class TodoController:
     def get_all_todos(self) -> List[TodoResponse]:
         """Get all todos"""
         return self.service.get_all_todos()
+
+    def get_stats(self) -> TodoStats:
+        """Get todo totals"""
+        return self.service.get_stats()
 
     def get_todo(self, todo_id: int) -> TodoResponse:
         """Get a specific todo by ID"""

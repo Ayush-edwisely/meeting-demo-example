@@ -9,6 +9,11 @@ class TodoResponse(BaseModel):
     description: str
     completed: bool
 
+class TodoStats(BaseModel):
+    total: int
+    completed: int
+    pending: int
+
 class TodoCreate(BaseModel):
     title: str
     description: Optional[str] = ''
