@@ -1,29 +1,40 @@
 name: CI
 
-# Runs only when someone comments ALL on a PR (or by hand from the Actions tab), never on push or merge,
-# to keep the runner free. ALL runs everything: backend, frontend + Storybook, a Trivy security scan, then E2E,
-# plus an advisory AI code review that comments on the PR but never blocks the merge.
-# Every run ends with a report posted on the PR and sent to Slack.
+# Runs on every push to a PR, when someone comments ALL on a PR, or by hand from the Actions tab.
+# Never on merge to main, to keep the runner free. A new push cancels the run for the old commit.
+# Every run: backend, frontend + Storybook, a Trivy security scan, then E2E, plus an advisory AI code review
+# that comments on the PR but never blocks the merge. It ends with a report on the PR and in Slack.
+# Each suite sets its own commit status (ci/backend, ci/frontend, ci/security, ci/e2e-<browser>);
+# branch protection requires only ci/all-passed.
 on:
+  pull_request:
+    paths-ignore: ['**.md']
   issue_comment:
     types: [created]
   workflow_dispatch:
 
+# One run per PR: a new push cancels the old one. Comments get their own group, so chatting on a PR
+# never cancels a running pipeline.
+concurrency:
+  group: ci-${{ github.event_name == 'issue_comment' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
-  checks: write        # test report checks
   pull-requests: write # report comment
   issues: write        # reaction on the command comment
-  statuses: write      # the single required check: ci/all-passed
+  statuses: write      # ci/all-passed and the per-suite statuses
 
 jobs:
   plan:
     name: Plan
     runs-on: self-hosted
-    # Comments: only on PRs, and only from people with write access (this runner is a real machine).
+    # This runner is a real machine: PRs only from branches of this repo (not forks), comments only on PRs
+    # and only from people with write access.
     if: >-
-      github.event_name != 'issue_comment' ||
-      (github.event.issue.pull_request &&
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
     outputs:
       backend: ${{ steps.plan.outputs.backend }}
@@ -44,6 +55,7 @@ jobs:
           ACTOR: ${{ github.event.comment.user.login || github.actor }}
         run: |
           backend=true frontend=true e2e=true trigger="$EVENT by @$ACTOR"
+          [ "$EVENT" = pull_request ] && trigger="push to the PR by @$ACTOR"
           if [ "$EVENT" = issue_comment ]; then
             cmd=$(printf '%s' "$BODY" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
             # ponytail: one command for now; per-suite commands are one case line each, e.g. BACKEND) frontend=false e2e=false ;;
@@ -99,13 +111,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: '{ echo "### Backend coverage"; cat coverage.md; } >> "$GITHUB_STEP_SUMMARY" || true'
 
-      - name: Test report
+      - name: Status ci/backend
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@v6
-        with:
-          check_name: Backend tests
-          report_paths: backend/junit.xml
-          commit: ${{ needs.plan.outputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: ../.github/scripts/status.sh ci/backend "${{ job.status }}" "$(python3 ../.github/scripts/ci_report.py --summary junit.xml)"
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -134,22 +145,31 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Storybook tests (interactions, a11y, 4 viewports)
+      # Visual regression: each story is compared with its screenshot in src/__screenshots__/.
+      # After an intended UI change: npx vitest run --project=storybook --update, then commit the new images.
+      - name: Storybook tests (interactions, a11y, visual regression, 4 viewports)
         run: npx vitest run --project=storybook --reporter=default --reporter=junit --outputFile.junit=storybook-junit.xml
 
-      - name: Test report
+      - name: Status ci/frontend
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@v6
-        with:
-          check_name: Storybook tests
-          report_paths: frontend/storybook-junit.xml
-          commit: ${{ needs.plan.outputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: ../.github/scripts/status.sh ci/frontend "${{ job.status }}" "$(python3 ../.github/scripts/ci_report.py --summary storybook-junit.xml)"
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: report-frontend
           path: frontend/storybook-junit.xml
+
+      - name: Upload visual diffs (actual, reference, diff images)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-visual-diffs
+          path: frontend/.vitest/attachments
+          if-no-files-found: ignore
 
       - name: Build Storybook preview
         run: npm run build-storybook -- --quiet
@@ -197,13 +217,14 @@ jobs:
             --tracing retain-on-failure --screenshot only-on-failure --video retain-on-failure \
             --junitxml=junit.xml
 
-      - name: Test report
+      - name: Status ci/e2e-${{ matrix.browser }}
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@v6
-        with:
-          check_name: E2E tests (${{ matrix.browser }})
-          report_paths: e2e/junit.xml
-          commit: ${{ needs.plan.outputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          .github/scripts/status.sh ci/e2e-${{ matrix.browser }} "${{ job.status }}" \
+            "$(python3 .github/scripts/ci_report.py --summary e2e/junit.xml)"
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -239,6 +260,13 @@ jobs:
           trivy convert --format table trivy.json
           exit ${status:-0}
 
+      - name: Status ci/security
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: .github/scripts/status.sh ci/security "${{ job.status }}" "$(python3 .github/scripts/ci_report.py --summary trivy.json)"
+
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -248,12 +276,13 @@ jobs:
   ai-review:
     name: AI review (advisory)
     needs: plan
-    if: needs.plan.outputs.run == 'true' && github.event.issue.pull_request
+    if: needs.plan.outputs.run == 'true' && (github.event.pull_request || github.event.issue.pull_request)
     runs-on: self-hosted
     steps:
       # Script and prompt come from main, so a PR cannot rewrite its own reviewer.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github
 
       # Provider comes from the runner's .env (AI_BASE_URL, AI_MODEL, AI_API_KEY, AI_MAX_DIFF_CHARS)
@@ -262,7 +291,7 @@ jobs:
       - name: Review the diff and comment on the PR
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.issue.number }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
           SHA: ${{ needs.plan.outputs.sha }}
           AI_API_KEY_SECRET: ${{ secrets.AI_API_KEY }}
         run: AI_API_KEY="${AI_API_KEY_SECRET:-$AI_API_KEY}" python3 .github/scripts/ai_review.py
@@ -270,7 +299,8 @@ jobs:
   report:
     name: Report · PR comment + Slack
     needs: [plan, backend, frontend, security, e2e]
-    if: ${{ always() && needs.plan.outputs.run == 'true' }}
+    # !cancelled(), not always(): a run cancelled by a newer push posts no report and sets no red status.
+    if: ${{ !cancelled() && needs.plan.outputs.run == 'true' }}
     runs-on: self-hosted
     steps:
       # The one check branch protection requires: success only if every suite ran and passed.

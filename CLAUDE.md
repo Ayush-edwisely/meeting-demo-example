@@ -65,6 +65,7 @@ uv run --with pytest --with pytest-playwright --with playwright --with requests 
 ```bash
 cd frontend && npm run storybook         # Storybook UI on :6006 (src/App.stories.jsx, fake API, no backend needed)
 cd frontend && npm run test:storybook    # Stories as tests: play functions + axe a11y (errors fail) + 4 viewports
+                                         # + screenshot per story vs src/__screenshots__/ (update: npx vitest run --project=storybook --update)
 cd backend && uv run python seed.py      # Reset the dev DB with demo todos (pytest never touches it: conftest.py sets APP_ENV=test)
 ```
 CI lives in `.github/workflows/ci.yml` (self-hosted runner). Live-demo steps: `DEMO.md`.

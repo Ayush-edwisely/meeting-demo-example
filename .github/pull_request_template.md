@@ -26,7 +26,8 @@ Closes #
 <!-- Tick what you ran. CI runs all of these when you comment ALL on this PR. -->
 
 - [ ] Backend: `cd backend && uv run pytest --cov=. --cov-fail-under=90`
-- [ ] Storybook: `cd frontend && npm run test:storybook` (interactions, a11y, 4 viewports)
+- [ ] Storybook: `cd frontend && npm run test:storybook` (interactions, a11y, visual regression, 4 viewports).
+      UI changed on purpose? Update the screenshots with `npx vitest run --project=storybook --update` and commit them
 - [ ] E2E: `cd e2e && uv run --with-requirements requirements.txt python -m pytest`
 - [ ] Manually in the browser with seed data (`cd backend && uv run python seed.py`)
 
@@ -59,7 +60,8 @@ Closes #
 
 ## CI commands
 
-CI does not run on push. Comment `ALL` on this PR to run it. The bot reacts with 🚀, then posts a report here and in Slack.
+CI runs on every push to this PR (a new push cancels the old run). To run it again without pushing, comment `ALL`.
+The bot reacts with 🚀, then posts a report here and in Slack.
 
-`ALL` runs pytest (unit + API, coverage gate), the Vite build, Storybook tests (interactions, a11y, viewports), a Trivy security scan (dependencies, secrets, misconfig), then E2E on Chromium, Firefox and WebKit.
+CI runs pytest (unit + API, coverage gate), the Vite build, Storybook tests (interactions, a11y, visual regression, viewports), a Trivy security scan (dependencies, secrets, misconfig), then E2E on Chromium, Firefox and WebKit.
 An AI reviewer also comments on the diff. It is advisory: fix what is real, reply to what is not, and a human still approves.

@@ -60,6 +60,17 @@ def parse_trivy(path):
     return sorted(found, key=lambda f: rank.index(f["severity"]) if f["severity"] in rank else len(rank))
 
 
+def summary(path):
+    """One line for a commit status description: test counts from JUnit XML, or findings from Trivy JSON."""
+    if not Path(path).exists():
+        return "No report: failed before the tests ran"
+    if path.endswith(".json"):
+        n = len(parse_trivy(path))
+        return f"{n} HIGH/CRITICAL finding{'' if n == 1 else 's'} with a fix" if n else "No HIGH/CRITICAL findings"
+    total, failed, skipped, seconds, _ = parse_junit(path)
+    return f"{total - failed - skipped} passed, {failed} failed, {skipped} skipped in {seconds:.0f}s"
+
+
 def collect(reports_dir):
     """Per artifact (report-backend, report-e2e-webkit, ...): parsed JUnit totals."""
     rows = {}
@@ -195,6 +206,9 @@ def selftest():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--selftest"]:
         selftest()
+        sys.exit()
+    if sys.argv[1:2] == ["--summary"]:
+        print(summary(sys.argv[2]))
         sys.exit()
     reports = sys.argv[1] if len(sys.argv) > 1 else "reports"
     coverage = Path(reports, "report-backend", "coverage.md")
