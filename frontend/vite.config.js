@@ -27,10 +27,14 @@ export default defineConfig({
         ],
         test: {
           name: 'storybook',
+          setupFiles: ['./.storybook/vitest.setup.js'],
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({}),
+            // Local-only test server; also lets toMatchScreenshot write reference images.
+            api: { host: '127.0.0.1', allowWrite: true, allowExec: true },
+            // Reduced motion: no slide-in or toast animations to wait for, and stable screenshots.
+            provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
             instances: [{ browser: 'chromium' }],
           },
         },

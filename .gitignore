@@ -17,3 +17,4 @@ cov.md
 junit.xml
 storybook-junit.xml
 results.xml
+.vitest

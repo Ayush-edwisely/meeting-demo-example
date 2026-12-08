@@ -26,10 +26,13 @@ const fakeApi = (initial, { fail = false } = {}) => {
     if (fail) return json({ detail: 'Server error' }, 500);
     if (method === 'GET') return json(todos);
     if (method === 'POST' && pathname.endsWith('/toggle')) return json(Object.assign(todo, { completed: !todo.completed }));
+    if (method === 'POST' && todos.some((t) => t.title === body.title)) {
+      return json({ detail: `Todo with title '${body.title}' already exists` }, 409);
+    }
     if (method === 'POST') {
       const created = { id: Math.max(0, ...todos.map((t) => t.id)) + 1, title: body.title, description: body.description ?? '', completed: false };
       todos.push(created);
-      return json(created);
+      return json(created, 201);
     }
     if (method === 'PUT') return json(Object.assign(todo, body));
     if (method === 'DELETE') {
@@ -38,6 +41,10 @@ const fakeApi = (initial, { fail = false } = {}) => {
     }
   };
 };
+
+// Toasts are checked by a11y and screenshots too: wait until the toast and its parents are fully shown.
+const settled = (el) => !el || (getComputedStyle(el).opacity === '1' && settled(el.parentElement));
+const waitForToast = (text) => waitFor(() => expect(settled(screen.getByText(text))).toBe(true));
 
 const meta = preview.meta({
   title: 'App/Todo List',
@@ -101,9 +108,19 @@ export const AddTodo = meta.story({
     await expect(canvas.getByText('1 pending')).toBeVisible();
     await expect(canvas.getByTestId('todo-title-input')).toHaveValue('');
 
-    // Toast is checked by a11y too: wait for its fade-in to finish first.
-    const settled = (el) => !el || (getComputedStyle(el).opacity === '1' && settled(el.parentElement));
-    await waitFor(() => expect(settled(screen.getByText('Todo created'))).toBe(true));
+    await waitForToast('Todo created');
+  },
+});
+
+export const DuplicateTitle = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText(SEED[1].title);
+    await userEvent.type(canvas.getByTestId('todo-title-input'), SEED[1].title);
+    await userEvent.click(canvas.getByTestId('create-todo-btn'));
+
+    // The API answers 409 and the user sees why; the list is unchanged.
+    await waitForToast(/already exists/);
+    await expect(canvas.getAllByText(SEED[1].title)).toHaveLength(1);
   },
 });
 

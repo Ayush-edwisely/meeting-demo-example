@@ -50,6 +50,15 @@ body {
   animation: slideIn 0.2s ease both;
 }
 
+/* Respect the OS "reduce motion" setting (also makes tests faster and screenshots stable). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .todo-row {
   display: flex;
   align-items: flex-start;

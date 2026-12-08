@@ -13,6 +13,13 @@ APP_PORT = os.getenv("E2E_APP_PORT", "5175")
 API_URL = f"http://localhost:{API_PORT}"
 APP_URL = f"http://localhost:{APP_PORT}"
 
+
+@pytest.fixture(scope="session")
+def browser_context_args(browser_context_args):
+    # Ask the app for reduced motion so tests do not wait on toast and hover animations.
+    # Keeps --device profiles (viewport, touch, user agent) from pytest-playwright.
+    return {**browser_context_args, "reduced_motion": "reduce"}
+
 class TestTodoAppE2E:
     """End-to-end tests for Todo App"""
 
