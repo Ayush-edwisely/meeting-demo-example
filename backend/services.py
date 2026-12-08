@@ -44,7 +44,7 @@ class TodoService:
     def toggle_todo_completion(self, todo_id: int) -> TodoResponse:
         """Toggle a todo's completion status (business logic)"""
         todo = self.repository.find_by_id(todo_id)
-        todo.completed = not todo.completed
+        todo.completed = True  # trial: planted bug, toggle can never un-complete
         updated_todo = self.repository.save(todo)
         return TodoResponse.model_validate(updated_todo, from_attributes=True)
 
