@@ -1,21 +1,12 @@
 name: CI
 
-# Runs on every PR push, by hand, and on a PR comment (not on merge to main, to keep the runner free):
-#   BACKEND  -> backend suite only
-#   FRONTEND -> frontend build + Storybook only
-#   ALL      -> everything, including E2E
+# Runs only when someone comments ALL on a PR (or by hand from the Actions tab), never on push or merge,
+# to keep the runner free. ALL runs everything: backend, frontend + Storybook, then E2E.
 # Every run ends with a report posted on the PR and sent to Slack.
 on:
-  pull_request:
-    paths-ignore: ['**.md']
   issue_comment:
     types: [created]
   workflow_dispatch:
-
-# A new push to a PR cancels its older run. Comment runs never cancel anything.
-concurrency:
-  group: ci-${{ github.event_name == 'issue_comment' && github.run_id || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -53,11 +44,10 @@ jobs:
           backend=true frontend=true e2e=true trigger="$EVENT by @$ACTOR"
           if [ "$EVENT" = issue_comment ]; then
             cmd=$(printf '%s' "$BODY" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+            # ponytail: one command for now; per-suite commands are one case line each, e.g. BACKEND) frontend=false e2e=false ;;
             case "$cmd" in
-              BACKEND)  frontend=false e2e=false ;;
-              FRONTEND) backend=false e2e=false ;;
-              ALL)      ;;
-              *)        backend=false frontend=false e2e=false ;;  # ordinary comment: do nothing
+              ALL) ;;
+              *)   backend=false frontend=false e2e=false ;;  # ordinary comment: do nothing
             esac
             trigger="\`$cmd\` comment by @$ACTOR"
             if [ "$backend$frontend" != falsefalse ]; then

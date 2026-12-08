@@ -94,7 +94,7 @@ def build(needs, junit, env, coverage_md=""):
             lines.append(f"- … and {len(all_failures) - 15} more, see the run.")
     if coverage_md:
         lines += ["", "<details><summary>Backend coverage</summary>", "", coverage_md.strip(), "", "</details>"]
-    lines += ["", "<sub>Comment `BACKEND`, `FRONTEND` or `ALL` on this PR to run the suites again.</sub>"]
+    lines += ["", "<sub>Comment `ALL` on this PR to run the suites again.</sub>"]
     report_md = "\n".join(lines) + "\n"
 
     def esc(text):  # Slack mrkdwn escaping

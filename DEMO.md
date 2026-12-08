@@ -24,7 +24,7 @@ Close anything on ports 8000, 5173, 6006, 8001 and 5175.
 ### One-time GitHub setup
 
 1. **Merge the workflow to `main` first.** GitHub only runs comment-triggered (`issue_comment`) workflows from the
-   default branch, so `BACKEND`, `FRONTEND` and `ALL` do nothing until `.github/workflows/ci.yml` is on `main`.
+   default branch, so commenting `ALL` does nothing until `.github/workflows/ci.yml` is on `main`.
 2. **Slack:** in Slack, create an app, turn on *Incoming Webhooks*, and add a webhook for your channel (e.g. `#ci-alerts`).
    Then in GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**,
    name it `SLACK_WEBHOOK_URL`, and paste the webhook URL. Or put `SLACK_WEBHOOK_URL=...` in `actions-runner/.env` and restart the runner. Without either, the Slack step is skipped with a notice.
@@ -42,7 +42,7 @@ Close anything on ports 8000, 5173, 6006, 8001 and 5175.
 | 12–13 | Playwright on 3 engines | `cd e2e && uv run --with-requirements requirements.txt python -m pytest --browser chromium --browser firefox --browser webkit` (add `--headed --slowmo 300` so people can watch) |
 | 17–18 | The pipeline as code | Open `.github/workflows/ci.yml` |
 | 17, 25 | A pull request going red, then green | Follow "Break it live" below |
-| 25 | Run one suite on demand | Comment `BACKEND`, `FRONTEND` or `ALL` on the PR. The bot reacts with 🚀 and the run starts |
+| 25 | Run CI on demand | Comment `ALL` on the PR. The bot reacts with 🚀 and the run starts |
 | 25–26 | Report on the PR and in Slack | The bot's PR comment (results table, failed tests, coverage) and the Slack message with *View run* / *Open PR* buttons |
 
 Running pytest does **not** wipe the seeded data: `backend/conftest.py` points tests at the test DB.
@@ -50,7 +50,7 @@ Re-run `uv run python seed.py` at any time to reset the demo content.
 
 ## Break it live (slide 14: "when a bug slips through")
 
-Make a branch, introduce one of these bugs, then push and open a PR:
+Make a branch, introduce one of these bugs, push, open a PR, then comment `ALL` (CI only runs on comments):
 
 1. **Backend logic bug** (caught by pytest and by E2E). In `backend/services.py`, `toggle_todo_completion`:
    `todo.completed = not todo.completed` becomes `todo.completed = True`.
@@ -60,12 +60,12 @@ Make a branch, introduce one of these bugs, then push and open a PR:
 3. **Contrast regression** (caught by Storybook). On the "Add your first task above" line, change the colour `#64748b` back to `#cbd5e1`.
 
 Show the red check on the PR, the failing test in the "Backend tests" or "Storybook tests" report, and the job summary.
-Revert the change, push again, and the newer push cancels the old run (`concurrency`). The PR turns green.
+Revert the change, push again, and comment `ALL`. The PR turns green.
 
 ## What the pipeline runs
 
 ```
-plan      (which suites? every PR push runs all; a comment runs BACKEND, FRONTEND or ALL)
+plan      (starts on an `ALL` PR comment; nothing runs on push or merge)
 backend   (pytest unit + API, 90% coverage gate, coverage table in job summary)
 frontend  (vite build, Storybook tests: interactions + axe a11y + 360/768/1280/1920 viewports, Storybook preview artifact)
    └─> e2e matrix: chromium | firefox | webkit   (retry once; trace, screenshot and video uploaded on failure)

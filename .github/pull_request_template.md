@@ -23,7 +23,7 @@ Closes #
 
 ## How it was tested
 
-<!-- Tick what you ran. CI runs these too: comment BACKEND, FRONTEND or ALL on this PR to re-run them. -->
+<!-- Tick what you ran. CI runs all of these when you comment ALL on this PR. -->
 
 - [ ] Backend: `cd backend && uv run pytest --cov=. --cov-fail-under=90`
 - [ ] Storybook: `cd frontend && npm run test:storybook` (interactions, a11y, 4 viewports)
@@ -59,10 +59,6 @@ Closes #
 
 ## CI commands
 
-Comment one of these words on this PR to run a suite. The bot reacts with 🚀, then posts a report here and in Slack.
+CI does not run on push. Comment `ALL` on this PR to run it. The bot reacts with 🚀, then posts a report here and in Slack.
 
-| Comment | Runs |
-|---|---|
-| `BACKEND` | pytest unit + API tests with the coverage gate |
-| `FRONTEND` | Vite build + Storybook tests (interactions, a11y, viewports) |
-| `ALL` | Everything, plus E2E on Chromium, Firefox and WebKit |
+`ALL` runs pytest (unit + API, coverage gate), the Vite build, Storybook tests (interactions, a11y, viewports), then E2E on Chromium, Firefox and WebKit.
