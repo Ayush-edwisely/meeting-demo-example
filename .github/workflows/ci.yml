@@ -1,0 +1,265 @@
+name: CI
+
+# Runs on every PR push, on pushes to main, by hand, and on a PR comment:
+#   BACKEND  -> backend suite only
+#   FRONTEND -> frontend build + Storybook only
+#   ALL      -> everything, including E2E
+# Every run ends with a report posted on the PR and sent to Slack.
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+
+# A new push to a PR cancels its older run. Comment runs never cancel anything.
+concurrency:
+  group: ci-${{ github.event_name == 'issue_comment' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write        # test report checks
+  pull-requests: write # report comment
+  issues: write        # reaction on the command comment
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: self-hosted
+    # Comments: only on PRs, and only from people with write access (this runner is a real machine).
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    outputs:
+      backend: ${{ steps.plan.outputs.backend }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      run: ${{ steps.plan.outputs.run }}
+      sha: ${{ steps.plan.outputs.sha }}
+      trigger: ${{ steps.plan.outputs.trigger }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          PR: ${{ github.event.issue.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ACTOR: ${{ github.event.comment.user.login || github.actor }}
+        run: |
+          backend=true frontend=true e2e=true trigger="$EVENT by @$ACTOR"
+          if [ "$EVENT" = issue_comment ]; then
+            cmd=$(printf '%s' "$BODY" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+            case "$cmd" in
+              BACKEND)  frontend=false e2e=false ;;
+              FRONTEND) backend=false e2e=false ;;
+              ALL)      ;;
+              *)        backend=false frontend=false e2e=false ;;  # ordinary comment: do nothing
+            esac
+            trigger="\`$cmd\` comment by @$ACTOR"
+            if [ "$backend$frontend" != falsefalse ]; then
+              SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+              gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket > /dev/null
+            fi
+          fi
+          run=$([ "$backend$frontend" != falsefalse ] && echo true || echo false)
+          {
+            echo "backend=$backend"; echo "frontend=$frontend"; echo "e2e=$e2e"
+            echo "run=$run"; echo "sha=$SHA"; echo "trigger=$trigger"
+          } >> "$GITHUB_OUTPUT"
+          echo "Plan: backend=$backend frontend=$frontend e2e=$e2e sha=$SHA"
+
+  backend:
+    name: Backend · pytest (unit + API)
+    needs: plan
+    if: needs.plan.outputs.backend == 'true'
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Install (uv, Python 3.12)
+        run: uv venv && uv pip install -r requirements.txt
+
+      - name: pytest + coverage gate
+        run: |
+          uv run --no-sync pytest \
+            --cov=. --cov-fail-under=90 \
+            --cov-report=term --cov-report=markdown:coverage.md \
+            --junitxml=junit.xml
+
+      - name: Coverage to job summary
+        if: ${{ !cancelled() }}
+        run: '{ echo "### Backend coverage"; cat coverage.md; } >> "$GITHUB_STEP_SUMMARY" || true'
+
+      - name: Test report
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@v6
+        with:
+          check_name: Backend tests
+          report_paths: backend/junit.xml
+          commit: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-backend
+          path: |
+            backend/junit.xml
+            backend/coverage.md
+
+  frontend:
+    name: Frontend · build + Storybook
+    needs: plan
+    if: needs.plan.outputs.frontend == 'true'
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Install
+        run: npm ci && npx playwright install chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Storybook tests (interactions, a11y, 4 viewports)
+        run: npx vitest run --project=storybook --reporter=default --reporter=junit --outputFile.junit=storybook-junit.xml
+
+      - name: Test report
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@v6
+        with:
+          check_name: Storybook tests
+          report_paths: frontend/storybook-junit.xml
+          commit: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-frontend
+          path: frontend/storybook-junit.xml
+
+      - name: Build Storybook preview
+        run: npm run build-storybook -- --quiet
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: storybook-preview
+          path: frontend/storybook-static
+
+  e2e:
+    name: E2E · ${{ matrix.browser }}
+    needs: [plan, backend, frontend]
+    if: needs.plan.outputs.e2e == 'true'
+    runs-on: self-hosted
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Install backend + frontend
+        run: |
+          (cd backend && uv venv && uv pip install -r requirements.txt)
+          (cd frontend && npm ci)
+
+      - name: Install ${{ matrix.browser }}
+        working-directory: e2e
+        run: uv run --with-requirements requirements.txt python -m playwright install ${{ matrix.browser }}
+
+      # ponytail: self-hosted runner is shared, so free the E2E ports a cancelled run may have left busy.
+      - name: Free E2E ports 8001/5175
+        run: lsof -ti tcp:8001 -ti tcp:5175 | xargs kill 2>/dev/null || true
+
+      - name: Playwright (${{ matrix.browser }})
+        working-directory: e2e
+        run: |
+          uv run --with-requirements requirements.txt python -m pytest \
+            --browser ${{ matrix.browser }} --reruns 1 \
+            --tracing retain-on-failure --screenshot only-on-failure --video retain-on-failure \
+            --junitxml=junit.xml
+
+      - name: Test report
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@v6
+        with:
+          check_name: E2E tests (${{ matrix.browser }})
+          report_paths: e2e/junit.xml
+          commit: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-e2e-${{ matrix.browser }}
+          path: e2e/junit.xml
+
+      - name: Upload traces, screenshots, videos
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-${{ matrix.browser }}-evidence
+          path: e2e/test-results
+
+  report:
+    name: Report · PR comment + Slack
+    needs: [plan, backend, frontend, e2e]
+    if: ${{ always() && needs.plan.outputs.run == 'true' }}
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true # nothing to download if every suite failed before its tests ran
+        with:
+          pattern: report-*
+          path: reports
+
+      - name: Build report
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TRIGGER: ${{ needs.plan.outputs.trigger }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_TITLE: ${{ github.event.pull_request.title || github.event.issue.title }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 .github/scripts/ci_report.py reports
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the PR
+        if: github.event.pull_request.number || github.event.issue.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file report.md
+
+      - name: Send to Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "::notice::Add the SLACK_WEBHOOK_URL repository secret to get Slack messages."
+            exit 0
+          fi
+          curl -fsS -X POST -H 'Content-type: application/json' --data @slack.json "$SLACK_WEBHOOK_URL"

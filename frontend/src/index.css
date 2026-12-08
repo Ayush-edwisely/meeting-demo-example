@@ -86,8 +86,16 @@ body {
   transition: opacity 0.15s;
 }
 
-.todo-row:hover .todo-actions {
+.todo-row:hover .todo-actions,
+.todo-row:focus-within .todo-actions {
   opacity: 1;
+}
+
+/* Touch screens have no hover: always show edit/delete */
+@media (hover: none) {
+  .todo-row .todo-actions {
+    opacity: 1;
+  }
 }
 
 /* Custom checkbox */

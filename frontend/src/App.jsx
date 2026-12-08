@@ -71,7 +71,7 @@ function App() {
             }}>
               Todo List App
             </h1>
-            <p style={{ margin: "4px 0 0", fontSize: 13, color: "#94a3b8", fontWeight: 500 }}>
+            <p style={{ margin: "4px 0 0", fontSize: 13, color: "#64748b", fontWeight: 500 }}>
               Keep things moving
             </p>
           </div>
@@ -158,7 +158,7 @@ function App() {
         {/* Divider with label */}
         {todos.length > 0 && (
           <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", letterSpacing: "1.2px", textTransform: "uppercase" }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748b", letterSpacing: "1.2px", textTransform: "uppercase" }}>
               Tasks
             </span>
             <div style={{ flex: 1, height: 1, background: "#e2e8f0" }} />
@@ -167,14 +167,14 @@ function App() {
 
         {/* Error */}
         {error && (
-          <div style={{ padding: "12px 16px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, color: "#dc2626", fontSize: 14, marginBottom: 24 }}>
+          <div style={{ padding: "12px 16px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, color: "#b91c1c", fontSize: 14, marginBottom: 24 }}>
             Failed to load todos — {error.message}
           </div>
         )}
 
         {/* Loading */}
         {isLoading && (
-          <div style={{ textAlign: "center", padding: "48px 0", color: "#94a3b8", fontSize: 14 }}>
+          <div style={{ textAlign: "center", padding: "48px 0", color: "#64748b", fontSize: 14 }}>
             Loading…
           </div>
         )}
@@ -189,8 +189,8 @@ function App() {
               marginBottom: 16,
               fontStyle: "italic",
             }}>✓</div>
-            <p style={{ color: "#94a3b8", fontSize: 15, margin: 0 }}>No todos yet</p>
-            <p style={{ color: "#cbd5e1", fontSize: 13, margin: "6px 0 0" }}>Add your first task above</p>
+            <p style={{ color: "#64748b", fontSize: 15, margin: 0 }}>No todos yet</p>
+            <p style={{ color: "#64748b", fontSize: 13, margin: "6px 0 0" }}>Add your first task above</p>
           </div>
         )}
 
@@ -211,6 +211,7 @@ function App() {
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
                       data-testid={`edit-title-${todo.id}`}
+                      aria-label="Title"
                       style={{ marginBottom: 8, fontWeight: 500 }}
                     />
                     <textarea
@@ -218,6 +219,7 @@ function App() {
                       value={editDescription}
                       onChange={(e) => setEditDescription(e.target.value)}
                       data-testid={`edit-description-${todo.id}`}
+                      aria-label="Description"
                       rows={2}
                       style={{ marginBottom: 10 }}
                     />
@@ -260,6 +262,7 @@ function App() {
                           checked={todo.completed}
                           onChange={() => toggleTodoCompletion(todo.id)}
                           data-testid={`toggle-${todo.id}`}
+                          aria-label={todo.title}
                           disabled={isToggling}
                           style={{ flexShrink: 0 }}
                         />
@@ -269,7 +272,7 @@ function App() {
                             margin: 0,
                             fontSize: 15,
                             fontWeight: 500,
-                            color: todo.completed ? "#94a3b8" : "#0f172a",
+                            color: todo.completed ? "#64748b" : "#0f172a",
                             textDecoration: todo.completed ? "line-through" : "none",
                             transition: "color 0.2s",
                             lineHeight: 1.4,
@@ -285,7 +288,7 @@ function App() {
                             margin: "4px 0 0",
                             paddingLeft: 34,
                             fontSize: 13,
-                            color: todo.completed ? "#cbd5e1" : "#64748b",
+                            color: "#64748b",
                             lineHeight: 1.5,
                           }}
                         >
@@ -342,9 +345,9 @@ function App() {
           <a
             href="https://github.com/makevoid/vite-python-fastapi-todolist"
             rel="noopener noreferrer"
-            style={{ color: "#94a3b8", textDecoration: "none", fontWeight: 500 }}
+            style={{ color: "#64748b", textDecoration: "none", fontWeight: 500 }}
             onMouseEnter={(e) => e.currentTarget.style.color = "#2563eb"}
-            onMouseLeave={(e) => e.currentTarget.style.color = "#94a3b8"}
+            onMouseLeave={(e) => e.currentTarget.style.color = "#64748b"}
           >
             View on GitHub
           </a>

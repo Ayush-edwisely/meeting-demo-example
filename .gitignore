@@ -8,3 +8,12 @@ playwright-report
 backend/uv.lock
 e2e/uv.lock
 tmp/
+
+*storybook.log
+storybook-static
+dist
+.coverage
+cov.md
+junit.xml
+storybook-junit.xml
+results.xml

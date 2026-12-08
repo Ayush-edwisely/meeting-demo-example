@@ -5,7 +5,7 @@ import time
 import os
 import signal
 import tempfile
-from playwright.sync_api import Page, expect, Browser, BrowserContext, Playwright, sync_playwright
+from playwright.sync_api import Page, expect
 
 # Test environment uses different ports
 API_URL = "http://localhost:8001"
@@ -91,34 +91,6 @@ class TestTodoAppE2E:
             test_db_file = os.path.join(tempfile.gettempdir(), "test_todo.db")
             if os.path.exists(test_db_file):
                 os.remove(test_db_file)
-
-    @pytest.fixture(scope="session")
-    def browser(self):
-        """Session-scoped browser instance for speed"""
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            yield browser
-            browser.close()
-
-    @pytest.fixture(scope="session")
-    def browser_context(self, browser):
-        """Session-scoped browser context for speed"""
-        context = browser.new_context(
-            viewport={"width": 1280, "height": 720},
-            ignore_https_errors=True
-        )
-        yield context
-        context.close()
-
-    @pytest.fixture(scope="function")  
-    def page(self, browser_context):
-        """Function-scoped page that reuses the browser context"""
-        page = browser_context.new_page()
-        # Set shorter default timeouts for speed
-        page.set_default_timeout(10000)  # 10s instead of default 30s
-        page.set_default_navigation_timeout(10000)  # 10s for navigation
-        yield page
-        page.close()
 
     @pytest.fixture(autouse=True)
     def cleanup_todos(self):
