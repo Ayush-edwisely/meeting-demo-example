@@ -3,7 +3,7 @@ from typing import List
 
 from schemas import TodoResponse, TodoCreate, TodoUpdate, TodoStats
 from services import TodoService
-from repositories import TodoNotFoundException
+from repositories import TodoAlreadyExistsException, TodoNotFoundException
 
 
 class TodoController:
@@ -29,7 +29,10 @@ class TodoController:
 
     def create_todo(self, todo: TodoCreate) -> TodoResponse:
         """Create a new todo"""
-        return self.service.create_todo(todo)
+        try:
+            return self.service.create_todo(todo)
+        except TodoAlreadyExistsException as e:
+            raise HTTPException(status_code=409, detail=str(e))
 
     def update_todo(self, todo_id: int, update: TodoUpdate) -> TodoResponse:
         """Update a todo's details"""

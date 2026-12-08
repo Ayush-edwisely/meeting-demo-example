@@ -1,6 +1,10 @@
 from typing import List, Optional
 from models import Todo
 
+class TodoAlreadyExistsException(Exception):
+    """Raised when a todo with the same title already exists"""
+    pass
+
 class TodoNotFoundException(Exception):
     """Raised when a todo is not found"""
     pass
@@ -32,6 +36,8 @@ class TodoRepository:
     @staticmethod
     def create(title: str, description: str = '') -> Todo:
         """Create a new todo in the database"""
+        if Todo.select().where(Todo.title == title).exists():
+            raise TodoAlreadyExistsException(f"Todo with title '{title}' already exists")
         return Todo.create(title=title, description=description)
 
     @staticmethod

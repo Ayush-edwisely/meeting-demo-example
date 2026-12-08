@@ -66,7 +66,7 @@ def get_todo(todo_id: int):
     """Get a specific todo by ID"""
     return todo_controller.get_todo(todo_id)
 
-@app.post("/api/todos", response_model=TodoResponse)
+@app.post("/api/todos", response_model=TodoResponse, status_code=201)
 def create_todo(todo: TodoCreate):
     """Create a new todo"""
     return todo_controller.create_todo(todo)

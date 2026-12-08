@@ -62,11 +62,25 @@ def test_create_todo(client):
         "/api/todos",
         json={"title": "Learn FastAPI", "description": "Build a todo app"}
     )
-    assert response.status_code == 200
+    assert response.status_code == 201
     data = response.json()
     assert data["title"] == "Learn FastAPI"
     assert data["description"] == "Build a todo app"
     assert data["completed"] == False
+
+    # Side effect: the row really landed in the database
+    todo = Todo.get_by_id(data["id"])
+    assert todo.title == "Learn FastAPI"
+    assert todo.completed == False
+
+
+def test_rejects_duplicate_todo(client, setup_todos):
+    """Creating a todo whose title already exists returns 409 and writes nothing"""
+    before = Todo.select().count()
+    response = client.post("/api/todos", json={"title": "Buy groceries"})
+    assert response.status_code == 409
+    assert "already exists" in response.json()["detail"]
+    assert Todo.select().count() == before
 
 
 def test_get_all_todos(client, setup_todos):
@@ -197,7 +211,7 @@ def test_create_todo_minimal(client):
         "/api/todos",
         json={"title": "Minimal todo"}
     )
-    assert response.status_code == 200
+    assert response.status_code == 201
     data = response.json()
     assert data["title"] == "Minimal todo"
     assert data["description"] == ""  # Should default to empty string
@@ -211,7 +225,7 @@ def test_complex_workflow(client):
         "/api/todos",
         json={"title": "Workflow todo", "description": "Testing workflow"}
     )
-    assert response.status_code == 200
+    assert response.status_code == 201
     todo_id = response.json()["id"]
 
     # Update description
