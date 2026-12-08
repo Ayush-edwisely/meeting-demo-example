@@ -1,0 +1,5 @@
+# Accepted Trivy findings. Each entry needs a reason; revisit before anything here ships.
+
+# Dockerfiles run as root: they are local-dev only (docker-compose with bind-mounted source and a
+# root-owned SQLite volume). Add a non-root USER before building images for any shared environment.
+DS-0002
