@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 from models import Todo
 
 class TodoNotFoundException(Exception):
@@ -12,6 +12,14 @@ class TodoRepository:
     def find_all() -> List[Todo]:
         """Find all todos from the database"""
         return list(Todo.select())
+
+    @staticmethod
+    def count(completed: Optional[bool] = None) -> int:
+        """Count todos, optionally only completed or only pending ones"""
+        query = Todo.select()
+        if completed is not None:
+            query = query.where(Todo.completed == completed)
+        return query.count()
 
     @staticmethod
     def find_by_id(todo_id: int) -> Todo:

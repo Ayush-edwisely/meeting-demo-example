@@ -1,5 +1,5 @@
 from typing import List
-from schemas import TodoResponse, TodoCreate, TodoUpdate
+from schemas import TodoResponse, TodoCreate, TodoUpdate, TodoStats
 from repositories import TodoRepository
 
 class TodoService:
@@ -12,6 +12,12 @@ class TodoService:
         """Get all todos and convert to response models"""
         todos = self.repository.find_all()
         return [TodoResponse.model_validate(todo, from_attributes=True) for todo in todos]
+
+    def get_stats(self) -> TodoStats:
+        """Totals for the header badges: all, completed and pending todos"""
+        total = self.repository.count()
+        completed = self.repository.count(completed=True)
+        return TodoStats(total=total, completed=completed, pending=total - completed)
 
     def get_todo_by_id(self, todo_id: int) -> TodoResponse:
         """Get a specific todo by ID and convert to response model"""

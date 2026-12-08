@@ -82,6 +82,22 @@ def test_get_all_todos(client, setup_todos):
     assert "Write tests" in todo_titles
 
 
+def test_todo_stats_empty(client):
+    """Stats are all zero when there are no todos"""
+    response = client.get("/api/todos/stats")
+    assert response.status_code == 200
+    assert response.json() == {"total": 0, "completed": 0, "pending": 0}
+
+
+def test_todo_stats(client, setup_todos):
+    """Stats count completed and pending todos, and follow a toggle"""
+    assert client.get("/api/todos/stats").json() == {"total": 2, "completed": 1, "pending": 1}
+
+    pending = Todo.get(Todo.completed == False)
+    client.post(f"/api/todos/{pending.id}/toggle")
+    assert client.get("/api/todos/stats").json() == {"total": 2, "completed": 2, "pending": 0}
+
+
 def test_get_todo(client, setup_todos):
     """Test getting a specific todo"""
     # First create a todo to get its ID

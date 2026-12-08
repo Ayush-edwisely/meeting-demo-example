@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import List
 
 from models import db, Todo
-from schemas import TodoResponse, TodoCreate, TodoUpdate
+from schemas import TodoResponse, TodoCreate, TodoUpdate, TodoStats
 from controllers import TodoController
 from config.environment import APP_TITLE, CORS_ORIGINS, SERVER_HOST, SERVER_PORT, RELOAD
 
@@ -54,6 +54,12 @@ def read_root():
 def get_all_todos():
     """Get all todos"""
     return todo_controller.get_all_todos()
+
+# Declared before /api/todos/{todo_id} so "stats" is not parsed as a todo id
+@app.get("/api/todos/stats", response_model=TodoStats)
+def get_todo_stats():
+    """Get todo totals"""
+    return todo_controller.get_stats()
 
 @app.get("/api/todos/{todo_id}", response_model=TodoResponse)
 def get_todo(todo_id: int):
