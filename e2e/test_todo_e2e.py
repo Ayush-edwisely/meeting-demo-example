@@ -7,9 +7,11 @@ import signal
 import tempfile
 from playwright.sync_api import Page, expect
 
-# Test environment uses different ports
-API_URL = "http://localhost:8001"
-APP_URL = "http://localhost:5175"
+# Test environment uses its own ports; set E2E_API_PORT / E2E_APP_PORT to run several suites side by side
+API_PORT = os.getenv("E2E_API_PORT", "8001")
+APP_PORT = os.getenv("E2E_APP_PORT", "5175")
+API_URL = f"http://localhost:{API_PORT}"
+APP_URL = f"http://localhost:{APP_PORT}"
 
 class TestTodoAppE2E:
     """End-to-end tests for Todo App"""
@@ -21,7 +23,7 @@ class TestTodoAppE2E:
         frontend_process = None
         
         try:
-            # Start test backend on port 8001 using main.py with APP_ENV=test
+            # Start test backend on API_PORT using main.py with APP_ENV=test
             env = os.environ.copy()
             env["APP_ENV"] = "test"
             
@@ -44,13 +46,13 @@ class TestTodoAppE2E:
             else:
                 raise Exception("Backend failed to start")
             
-            # Start test frontend on port 5174
+            # Start test frontend on APP_PORT
             frontend_env = os.environ.copy()
             frontend_env["VITE_API_URL"] = API_URL
-            frontend_env["PORT"] = "5175"
+            frontend_env["PORT"] = APP_PORT
             
             frontend_process = subprocess.Popen(
-                ["npm", "run", "dev", "--", "--port", "5175"],
+                ["npm", "run", "dev", "--", "--port", APP_PORT, "--strictPort"],
                 cwd="../frontend",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

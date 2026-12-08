@@ -87,6 +87,8 @@ jobs:
         run: uv venv && uv pip install -r requirements.txt
 
       - name: pytest + coverage gate
+        env:
+          TMPDIR: ${{ runner.temp }} # per-runner test DB, so parallel runners do not share it
         run: |
           uv run --no-sync pytest \
             --cov=. --cov-fail-under=90 \
@@ -180,12 +182,15 @@ jobs:
         working-directory: e2e
         run: uv run --with-requirements requirements.txt python -m playwright install ${{ matrix.browser }}
 
-      # ponytail: self-hosted runner is shared, so free the E2E ports a cancelled run may have left busy.
-      - name: Free E2E ports 8001/5175
-        run: lsof -ti tcp:8001 -ti tcp:5175 | xargs kill 2>/dev/null || true
+      # Each runner gets its own E2E ports from its .env (E2E_API_PORT / E2E_APP_PORT; default 8001 / 5175).
+      # ponytail: free this runner's ports in case a cancelled run left a server behind.
+      - name: Free this runner's E2E ports
+        run: lsof -ti tcp:${E2E_API_PORT:-8001} -ti tcp:${E2E_APP_PORT:-5175} | xargs kill 2>/dev/null || true
 
       - name: Playwright (${{ matrix.browser }})
         working-directory: e2e
+        env:
+          TMPDIR: ${{ runner.temp }} # per-runner test DB for the E2E backend
         run: |
           uv run --with-requirements requirements.txt python -m pytest \
             --browser ${{ matrix.browser }} --reruns 1 \

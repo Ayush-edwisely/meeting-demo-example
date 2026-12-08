@@ -13,13 +13,14 @@ PRODUCTION_DB_PATH = "todos_production.sqlite"
 DEVELOPMENT_HOST = "0.0.0.0"
 DEVELOPMENT_PORT = 8000
 TEST_HOST = "0.0.0.0"
-TEST_PORT = 8001
+# E2E ports come from the environment so several CI runners on one machine do not collide.
+TEST_PORT = int(os.getenv("E2E_API_PORT", "8001"))
 PRODUCTION_HOST = "0.0.0.0"
 PRODUCTION_PORT = 8000
 
 # CORS origins
 DEVELOPMENT_ORIGINS = ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000"]
-TEST_ORIGINS = ["http://localhost:5175"]
+TEST_ORIGINS = [f"http://localhost:{os.getenv('E2E_APP_PORT', '5175')}"]
 PRODUCTION_ORIGINS = []  # Should be configured for production
 
 # Environment-based configuration
