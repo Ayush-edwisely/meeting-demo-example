@@ -27,7 +27,7 @@ Close anything on ports 8000, 5173, 6006, 8001 and 5175.
    default branch, so `BACKEND`, `FRONTEND` and `ALL` do nothing until `.github/workflows/ci.yml` is on `main`.
 2. **Slack:** in Slack, create an app, turn on *Incoming Webhooks*, and add a webhook for your channel (e.g. `#ci-alerts`).
    Then in GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**,
-   name it `SLACK_WEBHOOK_URL`, and paste the webhook URL. Without it, the Slack step is skipped with a notice.
+   name it `SLACK_WEBHOOK_URL`, and paste the webhook URL. Or put `SLACK_WEBHOOK_URL=...` in `actions-runner/.env` and restart the runner. Without either, the Slack step is skipped with a notice.
 3. **Fork PRs (public repo):** in **Settings → Actions → General**, set *Fork pull request workflows* to
    "Require approval for all external contributors", so no one else's code runs on your laptop.
 

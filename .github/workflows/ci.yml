@@ -1,15 +1,12 @@
 name: CI
 
-# Runs on every PR push, on pushes to main, by hand, and on a PR comment:
+# Runs on every PR push, by hand, and on a PR comment (not on merge to main, to keep the runner free):
 #   BACKEND  -> backend suite only
 #   FRONTEND -> frontend build + Storybook only
 #   ALL      -> everything, including E2E
 # Every run ends with a report posted on the PR and sent to Slack.
 on:
   pull_request:
-    paths-ignore: ['**.md']
-  push:
-    branches: [main]
     paths-ignore: ['**.md']
   issue_comment:
     types: [created]
@@ -254,12 +251,14 @@ jobs:
           PR: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file report.md
 
+      # Webhook comes from the repo secret, or else from SLACK_WEBHOOK_URL in the runner's .env.
       - name: Send to Slack
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_SECRET: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
-          if [ -z "$SLACK_WEBHOOK_URL" ]; then
-            echo "::notice::Add the SLACK_WEBHOOK_URL repository secret to get Slack messages."
+          url="${SLACK_WEBHOOK_SECRET:-$SLACK_WEBHOOK_URL}"
+          if [ -z "$url" ]; then
+            echo "::notice::Set SLACK_WEBHOOK_URL (repo secret or runner .env) to get Slack messages."
             exit 0
           fi
-          curl -fsS -X POST -H 'Content-type: application/json' --data @slack.json "$SLACK_WEBHOOK_URL"
+          curl -fsS -X POST -H 'Content-type: application/json' --data @slack.json "$url"
