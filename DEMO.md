@@ -30,6 +30,11 @@ Close anything on ports 8000, 5173, 6006, 8001 and 5175.
    name it `SLACK_WEBHOOK_URL`, and paste the webhook URL. Or put `SLACK_WEBHOOK_URL=...` in `actions-runner/.env` and restart the runner. Without either, the Slack step is skipped with a notice.
 3. **Fork PRs (public repo):** in **Settings → Actions → General**, set *Fork pull request workflows* to
    "Require approval for all external contributors", so no one else's code runs on your laptop.
+4. **One required check:** in **Settings → Rules → Rulesets → New ruleset → New branch ruleset**, set
+   *Enforcement status* to Active and *Target branches* to the default branch. Tick *Require a pull request before merging*
+   and *Require status checks to pass*, then **Add checks** and type `ci/all-passed`. That status is pending while `ALL`
+   runs, and turns green only if backend, frontend and every E2E browser passed. A new push leaves the new commit without
+   the status, so the PR is blocked again until someone comments `ALL`.
 
 ## Demo flow
 
