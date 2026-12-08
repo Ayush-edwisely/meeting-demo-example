@@ -15,7 +15,10 @@ cd ~/Desktop/Work/meeting-demo-example
 (cd frontend && npm ci)
 (cd e2e && uv run --with-requirements requirements.txt python -m playwright install chromium firefox webkit)
 
-# 3. Load demo content (8 realistic todos)
+# 3. AI review: keep Ollama running (Ollama app, or `ollama serve`) with the model pulled
+ollama pull qwen2.5-coder:7b
+
+# 4. Load demo content (8 realistic todos)
 (cd backend && uv run python seed.py)
 ```
 
@@ -47,6 +50,7 @@ Close anything on ports 8000, 5173, 6006, 8001 and 5175.
 | 12–13 | Playwright on 3 engines | `cd e2e && uv run --with-requirements requirements.txt python -m pytest --browser chromium --browser firefox --browser webkit` (add `--headed --slowmo 300` so people can watch) |
 | 17–18 | The pipeline as code | Open `.github/workflows/ci.yml` |
 | 17, 25 | A pull request going red, then green | Follow "Break it live" below |
+| 23 | AI code review | After `ALL`, the bot posts a review: a summary plus inline comments with severity and a suggested fix. Advisory only. Rules: `.github/ai-review-prompt.md` |
 | 25 | Run CI on demand | Comment `ALL` on the PR. The bot reacts with 🚀 and the run starts |
 | 25–26 | Report on the PR and in Slack | The bot's PR comment (results table, failed tests, coverage) and the Slack message with *View run* / *Open PR* buttons |
 
@@ -63,6 +67,11 @@ Make a branch, introduce one of these bugs, push, open a PR, then comment `ALL` 
 2. **Accessibility regression** (caught by Storybook). In `frontend/src/App.jsx`, delete the line
    `aria-label={todo.title}` on the checkbox. Result: "Frontend · build + Storybook" fails on the axe `label` rule.
 3. **Contrast regression** (caught by Storybook). On the "Add your first task above" line, change the colour `#64748b` back to `#cbd5e1`.
+4. **Leaked secret** (caught by the AI review job's secret scan). In `backend/config/environment.py` add
+   `API_KEY = "…"` with any made-up value of 8+ characters.
+   Result: a 🛑 CRITICAL inline comment that never repeats the value, and "AI review" goes red.
+5. **Skipping a layer** (caught by the AI review). Add a route in `backend/main.py` that queries `Todo.select()` directly
+   instead of going through the controller and service. Result: a 🔴 HIGH "Direct database query in route handler" comment.
 
 Show the red check on the PR, the failing test in the "Backend tests" or "Storybook tests" report, and the job summary.
 Revert the change, push again, and comment `ALL`. The PR turns green.
@@ -74,7 +83,24 @@ plan      (starts on an `ALL` PR comment; nothing runs on push or merge)
 backend   (pytest unit + API, 90% coverage gate, coverage table in job summary)
 frontend  (vite build, Storybook tests: interactions + axe a11y + 360/768/1280/1920 viewports, Storybook preview artifact)
    └─> e2e matrix: chromium | firefox | webkit   (retry once; trace, screenshot and video uploaded on failure)
+ai-review (advisory: local Ollama model reviews the diff, posts inline PR comments; not part of ci/all-passed)
 report    (PR comment + job summary + Slack message, even when a suite fails)
 ```
 
-Not in this demo: AWS CodeBuild, Secrets Manager, AI review, and branch deploys (slides 19–23, 28). Those slides stay talk-only.
+Not in this demo: AWS CodeBuild, Secrets Manager and branch deploys (slides 19–22, 28). Those slides stay talk-only.
+
+## AI review provider
+
+Default: local Ollama with `qwen2.5-coder:7b`, so code never leaves the runner machine and there is no API key.
+To switch provider, add these to `actions-runner/.env` and restart the runner (or put the key in an `AI_API_KEY` repo secret):
+
+| Provider | `AI_BASE_URL` | `AI_MODEL` (example) | Key |
+|---|---|---|---|
+| Ollama (default) | `http://localhost:11434/v1` | `qwen2.5-coder:7b` | none |
+| OpenRouter | `https://openrouter.ai/api/v1` | a `:free` model | `AI_API_KEY` |
+| Groq | `https://api.groq.com/openai/v1` | a Groq model id | `AI_API_KEY` |
+| Gemini (AI Studio) | `https://generativelanguage.googleapis.com/v1beta/openai` | a Gemini model id | `AI_API_KEY` |
+
+Hosted providers receive the PR diff. Ollama's default context is 4096 tokens, so only the first 8,000 characters of a
+diff are reviewed. For bigger PRs, raise the context in Ollama's settings and set `AI_MAX_DIFF_CHARS` (for example `40000` with 16k context).
+Try the reviewer locally without posting: `git diff main > /tmp/pr.diff && python3 .github/scripts/ai_review.py --dry-run /tmp/pr.diff`.

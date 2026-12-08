@@ -1,7 +1,8 @@
 name: CI
 
 # Runs only when someone comments ALL on a PR (or by hand from the Actions tab), never on push or merge,
-# to keep the runner free. ALL runs everything: backend, frontend + Storybook, then E2E.
+# to keep the runner free. ALL runs everything: backend, frontend + Storybook, then E2E,
+# plus an advisory AI code review that comments on the PR but never blocks the merge.
 # Every run ends with a report posted on the PR and sent to Slack.
 on:
   issue_comment:
@@ -211,6 +212,28 @@ jobs:
         with:
           name: e2e-${{ matrix.browser }}-evidence
           path: e2e/test-results
+
+  ai-review:
+    name: AI review (advisory)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && github.event.issue.pull_request
+    runs-on: self-hosted
+    steps:
+      # Script and prompt come from main, so a PR cannot rewrite its own reviewer.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+
+      # Provider comes from the runner's .env (AI_BASE_URL, AI_MODEL, AI_API_KEY, AI_MAX_DIFF_CHARS)
+      # or the AI_API_KEY repo secret. Default: local Ollama + qwen2.5-coder:7b, so code stays on this machine.
+      # A deterministic secret scan runs first; any secret found makes this job fail (still outside ci/all-passed).
+      - name: Review the diff and comment on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          AI_API_KEY_SECRET: ${{ secrets.AI_API_KEY }}
+        run: AI_API_KEY="${AI_API_KEY_SECRET:-$AI_API_KEY}" python3 .github/scripts/ai_review.py
 
   report:
     name: Report · PR comment + Slack
